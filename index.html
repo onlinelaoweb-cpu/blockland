@@ -595,7 +595,7 @@ BLOCKS.push({name:'Pickaxe (khodo)',top:45,side:45,bottom:45,opaque:true,color:0
 BLOCKS.push({name:'Talwar (monster maaro)',top:45,side:45,bottom:45,opaque:true,color:0xb0b8c4,kind:'tool',tool:'sword',hide:true});
 BLOCKS.push({get name(){ return bucketState===0?'Balti (khali)':(bucketState===1?'Balti (paani)':'Balti (LAVA)'); },top:45,side:45,bottom:45,opaque:true,color:0xb0b8c4,kind:'tool',tool:'bucket',hide:true});
 BLOCKS.push({name:'Machis (TNT jalao)',top:45,side:45,bottom:45,opaque:true,color:0xe0a040,kind:'tool',tool:'match',hide:true});
-const ID_COAL=BLOCKS.length, ID_IRON=ID_COAL+1, ID_DIAM=ID_COAL+2, ID_CTABLE=ID_COAL+3, ID_TISW=ID_COAL+4, ID_TDSW=ID_COAL+5, ID_TBONE=ID_COAL+6;
+const ID_COAL=BLOCKS.length, ID_IRON=ID_COAL+1, ID_DIAM=ID_COAL+2, ID_CTABLE=ID_COAL+3, ID_TISW=ID_COAL+4, ID_TDSW=ID_COAL+5, ID_TBONE=ID_COAL+6, ID_TIPK=ID_COAL+7, ID_TDPK=ID_COAL+8;
 BLOCKS.push({name:'Coal ore (koyla)',top:46,side:46,bottom:46,opaque:true,color:0x44444c});
 BLOCKS.push({name:'Iron ore (loha)',top:47,side:47,bottom:47,opaque:true,color:0xc8a07c});
 BLOCKS.push({name:'Diamond ore (heera)',top:48,side:48,bottom:48,opaque:true,color:0x40e0e0});
@@ -603,13 +603,15 @@ BLOCKS.push({name:'Crafting table (banao)',top:49,side:50,bottom:7,opaque:true,c
 BLOCKS.push({name:'Loha ki Talwar (damage 4.5)',top:45,side:45,bottom:45,opaque:true,color:0xb0b8c4,kind:'tool',tool:'sword',blade:45,dmg:4.5,cid:'isw',hide:true});
 BLOCKS.push({name:'Heere ki Talwar (damage 6)',top:51,side:51,bottom:51,opaque:true,color:0x46d6e2,kind:'tool',tool:'sword',blade:51,dmg:6,cid:'dsw',hide:true});
 BLOCKS.push({name:'Haddi (kutta bulao)',top:52,side:52,bottom:52,opaque:true,color:0xeee8d6,kind:'tool',tool:'bone',cid:'bone',hide:true});
+BLOCKS.push({name:'Loha ki Pickaxe (heera khodo)',top:45,side:45,bottom:45,opaque:true,color:0xb0b8c4,kind:'tool',tool:'pick',tier:2,blade:45,cid:'ipk',hide:true});
+BLOCKS.push({name:'Heere ki Pickaxe (sabse tez)',top:51,side:51,bottom:51,opaque:true,color:0x46d6e2,kind:'tool',tool:'pick',tier:3,blade:51,cid:'dpk',hide:true});
 const WATER=10;
 const PAGES=[[1,2,3,6,8,4,5,9,7],[11,12,13,14,15,16,17,18,10],[19,20,21,22,23,24,25,26,17],
   [ID_SLAB,ID_SLAB+1,ID_SLAB+2,ID_STAIR,ID_STAIR+4,ID_STAIR+8,ID_STAIR+12,ID_STAIR+16,ID_SLAB+3],
   [ID_CUSH,ID_CUSH+1,ID_CUSH+2,ID_CUSH+3,ID_CUSH+4,ID_CUSH+5,ID_SLAB+4,ID_SLAB+5,ID_STAIR+20],
   [ID_CROP,ID_CROP+1,ID_CROP+2,24,9,19,20,26,10],
   [ID_SNOW,ID_ICE,ID_SSTONE,ID_CACT,7,3,24,10,9]];
-PAGES.push([ID_CTABLE,ID_COAL,ID_IRON,ID_DIAM,ID_TISW,ID_TDSW,ID_TBONE,3,6]);
+PAGES.push([ID_CTABLE,ID_COAL,ID_IRON,ID_DIAM,ID_TISW,ID_TDSW,ID_TBONE,ID_TIPK,ID_TDPK]);
 PAGES.push([ID_TPICK,ID_TSWORD,ID_TBUCKET,ID_TMATCH,ID_TNT,ID_LAVA,WATER,3,6]);
 let page=0, HOTBAR=PAGES[0];
 
@@ -1277,10 +1279,12 @@ let swing=0;
 function doBreak(){
   const hb=BLOCKS[HOTBAR[slot]];
   if(hb.kind==='tool'&&hb.tool!=='pick'){ toolUse(hb); return; }
-  { const am=aimMonster(hb.tool==='pick'?3.2:2.8); if(am&&(!target||am.t<target.t+0.3)){ const d=lookDir(); hitMonster(am.m,hb.tool==='pick'?2:1,d[0],d[2]); swing=1; return; } }
+  if(hb.cid&&!surv.own[hb.cid]){ toast('Pehle Crafting Table par banao! \uD83D\uDD28'); return; }
+  { const am=aimMonster(hb.tool==='pick'?3.2:2.8); if(am&&(!target||am.t<target.t+0.3)){ const d=lookDir(); hitMonster(am.m,hb.tool==='pick'?(hb.tier===3?3:2):1,d[0],d[2]); swing=1; return; } }
   if(!target) return;
   const id=get(target.x,target.y,target.z);
   if(!id||target.y===0) return;
+  if(id===ID_DIAM&&!(hb.tool==='pick'&&hb.tier>=2)){ toast('Heere ke liye Loha ya Heere ki Pickaxe chahiye! Crafting Table par banao.'); sfx('hit'); return; }
   spawnParticles(target.x,target.y,target.z,id);
   setBlock(target.x,target.y,target.z,0);
   collected[BLOCKS[id].base||id]=(collected[BLOCKS[id].base||id]||0)+1; kc('mined'); pkAdd(BLOCKS[id].base||id,1);
@@ -1819,7 +1823,7 @@ function updatePlayer(dt){
 /* ---------- tools, lava, TNT, monsters, pockets ---------- */
 const SKEY='vardaan-blockland-surv';
 const surv={mon:true,pk:false,n:{},own:{}};
-try{ const s0=JSON.parse(localStorage.getItem(SKEY)||'null'); if(s0&&typeof s0==='object'){ surv.mon=s0.mon!==false; surv.pk=!!s0.pk; if(s0.own&&typeof s0.own==='object'){ ['isw','dsw','bone'].forEach(k=>{ if(s0.own[k]) surv.own[k]=1; }); } if(s0.n&&typeof s0.n==='object') for(const k in s0.n){ const v=+s0.n[k]; if(v>0) surv.n[k]=Math.min(999,v|0); } } }catch(err){}
+try{ const s0=JSON.parse(localStorage.getItem(SKEY)||'null'); if(s0&&typeof s0==='object'){ surv.mon=s0.mon!==false; surv.pk=!!s0.pk; if(s0.own&&typeof s0.own==='object'){ ['isw','dsw','bone','ipk','dpk'].forEach(k=>{ if(s0.own[k]) surv.own[k]=1; }); } if(s0.n&&typeof s0.n==='object') for(const k in s0.n){ const v=+s0.n[k]; if(v>0) surv.n[k]=Math.min(999,v|0); } } }catch(err){}
 let survDirty=false;
 function survSave(){ try{ localStorage.setItem(SKEY,JSON.stringify(surv)); }catch(err){} survDirty=false; }
 const pkGet=id=>surv.n[id]||0;
@@ -1841,7 +1845,7 @@ const matFlash=new THREE.MeshBasicMaterial({color:0xffffff});
 function toolGeometry(t,bl){
   const a={pos:[],uv:[],col:[],idx:[],vc:0};
   const add=(bx,tile)=>{ for(let f=0;f<6;f++) emitBox(a,-0.5,-0.5,-0.5,bx,tile,f,FACES[f].s); };
-  if(t==='pick'){ add([0.44,0,0.44,0.56,0.95,0.56],7); add([0.08,0.76,0.42,0.92,0.92,0.58],45); add([0.08,0.62,0.42,0.22,0.78,0.58],45); add([0.78,0.62,0.42,0.92,0.78,0.58],45); }
+  if(t==='pick'){ add([0.44,0,0.44,0.56,0.95,0.56],7); add([0.08,0.76,0.42,0.92,0.92,0.58],bl||45); add([0.08,0.62,0.42,0.22,0.78,0.58],bl||45); add([0.78,0.62,0.42,0.92,0.78,0.58],bl||45); }
   else if(t==='sword'){ add([0.46,0,0.46,0.54,0.22,0.54],7); add([0.28,0.2,0.42,0.72,0.3,0.58],3); add([0.42,0.3,0.45,0.58,1,0.55],bl||45); }
   else if(t==='bone'){ add([0.46,0.1,0.46,0.54,0.9,0.54],52); add([0.4,0,0.38,0.6,0.16,0.62],52); add([0.4,0.84,0.38,0.6,1,0.62],52); }
   else if(t==='bucket'){ add([0.2,0,0.2,0.8,0.6,0.8],45); add([0.26,0.56,0.26,0.74,0.64,0.74],bucketState===1?11:(bucketState===2?41:19)); add([0.16,0.5,0.46,0.2,0.62,0.54],45); add([0.8,0.5,0.46,0.84,0.62,0.54],45); }
@@ -1854,12 +1858,12 @@ function drawToolIcon(c,S,B){
   if(t==='bucket'&&bucketState){ c.fillStyle=bucketState===1?'rgba(58,120,208,.5)':'rgba(240,100,24,.55)'; c.fillRect(S*0.1,S*0.1,S*0.8,S*0.8); }
   c.font=Math.round(S*0.62)+'px serif'; c.textAlign='center'; c.textBaseline='middle';
   c.fillText(t==='pick'?'⛏️':(t==='sword'?(B.cid==='isw'?'⚔️':'🗡️'):(t==='bucket'?'🪣':(t==='bone'?'🦴':'🔥'))),S/2,S/2+2);
-  if(B.cid==='dsw'){ c.font=Math.round(S*0.3)+'px serif'; c.fillText('💎',S*0.76,S*0.8); }
+  if(B.cid==='dsw'||B.cid==='dpk'){ c.font=Math.round(S*0.3)+'px serif'; c.fillText('💎',S*0.76,S*0.8); } else if(B.cid==='ipk'){ c.font=Math.round(S*0.3)+'px serif'; c.fillText('⚙️',S*0.76,S*0.8); }
   if(t==='bucket'&&bucketState){ c.font=Math.round(S*0.3)+'px serif'; c.fillText(bucketState===1?'💧':'🔥',S*0.78,S*0.8); }
 }
 function toolCd(k){
   const hb=BLOCKS[HOTBAR[slot]];
-  if(hb.kind==='tool'){ if(hb.tool==='pick') return k==='brk'?0.1:0.12; if(hb.tool==='sword') return 0.45; return 0.55; }
+  if(hb.kind==='tool'){ if(hb.tool==='pick') return (hb.tier===3?0.05:(hb.tier===2?0.08:0.1)); if(hb.tool==='sword') return 0.45; return 0.55; }
   return k==='brk'?0.22:0.26;
 }
 function toolUse(hb){
@@ -2207,6 +2211,8 @@ function genUnderground(){
 const CRAFTRCP=[
   {id:'isw',name:'Loha ki Talwar ⚔️',desc:'Monster ko jaldi bhagao (damage 4.5)',cost:[[ID_IRON,3]]},
   {id:'dsw',name:'Heere ki Talwar 💎',desc:'Sabse tez talwar (damage 6): ek hit mein Raakshas!',cost:[[ID_DIAM,2],[ID_IRON,1]]},
+  {id:'ipk',name:'Loha ki Pickaxe \u2699\uFE0F',desc:'Isse Diamond ore khod sakte ho, aur khodna tez hai',cost:[[ID_IRON,3],[ID_COAL,1]]},
+  {id:'dpk',name:'Heere ki Pickaxe \uD83D\uDC8E',desc:'Sabse tez khodna, aur monster par zyada damage',cost:[[ID_DIAM,3],[ID_IRON,2]]},
   {id:'bone',name:'Haddi 🦴',desc:'Kutta bulao: wo tumhare saath chalta hai aur monster se ladta hai',cost:[[ID_COAL,2]]}
 ];
 function openCraft(){ if(!playing) return; renderCraft(); pause('craft'); }
