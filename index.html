@@ -56,6 +56,9 @@ body{
 .hearts .h.e{color:#4a4a4a}
 .slot .cnt{position:absolute;right:3px;bottom:1px;font:700 11px var(--font-display);color:#fff;text-shadow:0 1px 2px #000}
 .slot.empty canvas{opacity:.3}
+#bossbar{position:fixed;left:50%;top:64px;transform:translateX(-50%);width:min(320px,60vw);height:14px;border:2px solid #fff;border-radius:8px;background:rgba(0,0,0,.55);overflow:hidden;pointer-events:none;z-index:6}
+#bossbar i{display:block;height:100%;width:100%;background:linear-gradient(#ff5a4a,#a01818)}
+#bossbar::before{content:'RAAKSHAS RAJA';position:absolute;inset:0;font:700 9px/10px var(--font-display,sans-serif);color:#fff;text-align:center;letter-spacing:.1em;text-shadow:0 1px 2px #000;z-index:1}
 .rcp{display:flex;gap:10px;align-items:center;justify-content:space-between;text-align:left;padding:10px 12px;margin:8px 0;border-radius:12px;background:rgba(255,255,255,.10)}
 .rcp b{display:block;font-size:1.02em}.rcp small{opacity:.85}.rcp .ok{color:#7be07b}.rcp .no{color:#ff9a8a}
 button{font:inherit;color:inherit;cursor:pointer}
@@ -210,6 +213,7 @@ body.touch .k-desk{display:none}
 <div id="split" hidden></div>
 <div class="under" id="under" hidden></div>
 <div class="lavafx" id="lavafx" hidden></div>
+<div id="bossbar" hidden><i></i></div>
 <div class="hurtfx" id="hurtfx"></div>
 <div id="toast" hidden></div>
 <div id="vhint" hidden></div>
@@ -1890,7 +1894,7 @@ function swordSwing(){
 }
 function hitMonster(m,dmg,dx,dz){
   m.hp-=dmg; m.flash=0.25; const l=Math.hypot(dx,dz)||1;
-  m.vx=dx/l*8; m.vz=dz/l*8; m.vy=5.5; m.og=false; sfx('hit');
+  const kb=m.boss?2.5:8; m.vx=dx/l*kb; m.vz=dz/l*kb; m.vy=m.boss?2:5.5; m.og=false; sfx('hit');
   if(m.hp<=0) killMonster(m,true);
 }
 function bucketUse(){
@@ -1991,7 +1995,7 @@ function shakeCam(dt){
 }
 
 /* monsters: "Raat ka Raakshas", original cartoon design */
-const monsters=[]; let spawnT=3;
+const monsters=[]; let spawnT=3, bossCd=40;
 const isNightM=()=>Math.sin(tod*Math.PI*2)<-0.12, isDayM=()=>Math.sin(tod*Math.PI*2)>0.08;
 function makeMonster(){
   const g=new THREE.Group(), mats=[];
@@ -2052,14 +2056,16 @@ function nearSafe(x,z){
 }
 const MSPAWN_OK=[1,2,3,7,24,25,ID_SNOW,ID_SSTONE];
 function trySpawnMonster(){
-  if(monsters.length>=4) return;
+  if(monsters.length>=(bossCd<=0?5:4)) return;
   for(let k=0;k<8;k++){
     const a=Math.random()*6.283, r=14+Math.random()*10, x=Math.floor(P.x+Math.cos(a)*r), z=Math.floor(P.z+Math.sin(a)*r);
     if(x<2||z<2||x>=W-2||z>=D-2||nearSafe(x,z)) continue;
     const y=topY(x,z); if(y<=0) continue;
     if(MSPAWN_OK.indexOf(get(x,y,z))<0||get(x,y+1,z)||get(x,y+2,z)) continue;
-    const bomb=Math.random()<0.3, o=bomb?makeBomb():makeMonster(); scene.add(o.g);
-    const m=Object.assign(o,{type:bomb?'bomb':'rk',h:bomb?1.25:1.75,w:bomb?0.42:0.33,cy:bomb?0.65:0.9,ch:bomb?0.85:1.1,x:x+0.5,y:y+1,z:z+0.5,vx:0,vy:0,vz:0,og:false,hp:bomb?4:6,atk:1,flash:0,burn:0,wt:0,wa:0,wm:false,ph:Math.random()*6,hd:0,dead:false,em:0,fuse:0});
+    const boss=bossCd<=0&&!monsters.some(q=>q.boss&&!q.dead)&&Math.random()<0.12&&get(x,y+3,z)===0&&get(x,y+4,z)===0;
+    const bomb=!boss&&Math.random()<0.3, o=bomb?makeBomb():makeMonster(); scene.add(o.g);
+    if(boss){ o.g.scale.setScalar(1.75); o.mats[0].color.setHex(0x8a1a1a); o.mats[1].color.setHex(0xb02a24); o.mats[3].color.setHex(0x4a0f0f); bossCd=300; toast('\uD83D\uDC79 Raakshas Raja aaya hai! Talwar nikalo, ya bhaag jao!'); sfx('boom'); }
+    const m=Object.assign(o,{boss:boss,maxhp:boss?30:0,type:bomb?'bomb':'rk',h:bomb?1.25:(boss?3.1:1.75),w:bomb?0.42:(boss?0.6:0.33),cy:bomb?0.65:(boss?1.6:0.9),ch:bomb?0.85:(boss?2.0:1.1),x:x+0.5,y:y+1,z:z+0.5,vx:0,vy:0,vz:0,og:false,hp:bomb?4:(boss?30:6),atk:1,flash:0,burn:0,wt:0,wa:0,wm:false,ph:Math.random()*6,hd:0,dead:false,em:0,fuse:0});
     monsters.push(m); o.g.position.set(m.x,m.y,m.z);
     spawnParticles(x,y+1,z,17);
     return;
@@ -2069,11 +2075,14 @@ function killMonster(m,reward){
   if(m.dead) return; m.dead=true;
   scene.remove(m.g); m.mats.forEach(x=>x.dispose());
   spawnParticles(Math.floor(m.x),Math.floor(m.y),Math.floor(m.z),17); sfx('pop');
+  if(m.boss){ if(reward){ try{ addStars(5); }catch(err){} pkAdd(ID_DIAM,2); pkAdd(ID_IRON,2); toast('\uD83C\uDFC6 Raakshas Raja haar gaya! \u2B50 +5, 2 Heere aur 2 Loha mile!'); sfx('win'); } return; }
   if(reward){ try{ addStars(1); }catch(err){} toast('Monster bhaga diya! ⭐ +1'); }
 }
 function clearMonsters(){ while(monsters.length){ const m=monsters.pop(); if(!m.dead){ m.dead=true; scene.remove(m.g); m.mats.forEach(x=>x.dispose()); } } }
 function updateMonsters(dt){
   const night=isNightM(), day=isDayM();
+  bossCd-=dt;
+  { const bm=monsters.find(q=>q.boss&&!q.dead), bb=$('bossbar'); if(bm){ bb.hidden=false; bb.firstChild.style.width=Math.max(0,bm.hp/bm.maxhp*100)+'%'; } else if(!bb.hidden) bb.hidden=true; }
   spawnT-=dt;
   if(spawnT<=0){ spawnT=3+Math.random()*3; if(surv.mon&&night&&!drv) trySpawnMonster(); }
   for(let i=monsters.length-1;i>=0;i--){
@@ -2082,7 +2091,7 @@ function updateMonsters(dt){
     if(mHit(m.x,m.y,m.z,m.h,m.w)){ m.y+=0.3; if(m.y>H-2){ killMonster(m,false); monsters.splice(i,1); continue; } }
     const dxp=P.x-m.x, dzp=P.z-m.z, dist=Math.hypot(dxp,dzp);
     if(!surv.mon||day) m.burn+=dt; else if(night) m.burn=0;
-    if(dist>46||m.burn>2.2){ killMonster(m,false); monsters.splice(i,1); continue; }
+    if(dist>(m.boss?70:46)||m.burn>(m.boss?5:2.2)){ killMonster(m,false); monsters.splice(i,1); continue; }
     const chase=dist<24&&!drv&&hp>0;
     let wx=0,wz=0;
     if(chase){ if(dist>0.9){ wx=dxp/dist; wz=dzp/dist; } m.hd=Math.atan2(dxp,dzp); }
@@ -2105,8 +2114,8 @@ function updateMonsters(dt){
         if(dist>4.8&&m.fuse<1){ m.fuse=0; }
         else if(m.fuse<=0){ bombBlast(m); monsters.splice(i,1); continue; }
       }else if(chase&&dist<2.6&&Math.abs(P.y-m.y)<2){ m.fuse=1.4; sfx('fuse'); }
-    }else if(chase&&dist<1.4&&Math.abs(P.y-m.y)<1.6&&m.atk<=0){
-      m.atk=1.3; m.arm=0.3; hurt(1);
+    }else if(chase&&dist<(m.boss?2.3:1.4)&&Math.abs(P.y-m.y)<(m.boss?2.4:1.6)&&m.atk<=0){
+      m.atk=m.boss?1.6:1.3; m.arm=0.3; hurt(m.boss?2:1);
       const l=dist||1; vel.x+=dxp/l*6; vel.z+=dzp/l*6; vel.y=Math.max(vel.y,4.5);
     }
     m.ph+=dt*Math.hypot(m.vx,m.vz)*3.2;
